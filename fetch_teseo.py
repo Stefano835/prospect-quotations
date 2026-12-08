@@ -9,6 +9,14 @@ sono quotate con frequenza MENSILE (primo del mese), mentre le linee
 Dual Plus sono settimanali: unirle nello stesso allineamento "per date
 comuni" azzererebbe le righe (le date settimanali e mensili non coincidono).
 
+Allineamento fra le 3 linee Teseo: si usa l'UNIONE delle date, non
+l'intersezione. In questo modo un mese resta nel file anche se una sola
+linea lo ha già pubblicato; per le linee che ancora non hanno quel mese
+si scrive `null`. (Prima si usava l'intersezione: bastava che a una linea
+mancasse un mese perché quel mese sparisse da TUTTE le linee — da qui i
+buchi, es. maggio 2026, e il ritardo dell'ultimo mese disponibile.)
+Il front-end (Serie Storiche) già gestisce i `null` per singola serie.
+
 Dipendenze: yfinance pandas
 
 Uso locale:
@@ -84,19 +92,26 @@ def main() -> int:
             print(f"  {nome:20s} → ERRORE: {e}", file=sys.stderr)
             return 1
 
-    # Allineo per data: tengo solo le date presenti in tutte le serie Teseo
-    date_comuni = set(serie_per_linea[0].index)
-    for s in serie_per_linea[1:]:
-        date_comuni &= set(s.index)
-    date_ordinate = sorted(date_comuni)
+    # Allineo per data usando l'UNIONE di tutte le date: un mese resta anche
+    # se è presente in una sola linea; le linee mancanti vengono scritte come
+    # null. Evita che un mese incompleto per una linea azzeri l'intero mese.
+    tutte_le_date = set()
+    for s in serie_per_linea:
+        tutte_le_date |= set(s.index)
+    date_ordinate = sorted(tutte_le_date)
 
     if not date_ordinate:
-        print("ERRORE: nessuna data comune fra le serie Teseo", file=sys.stderr)
+        print("ERRORE: nessuna data disponibile fra le serie Teseo", file=sys.stderr)
         return 1
 
     rows = []
     for d in date_ordinate:
-        valori = [round(float(s.loc[d]), 4) for s in serie_per_linea]
+        valori = []
+        for s in serie_per_linea:
+            if d in s.index:
+                valori.append(round(float(s.loc[d]), 4))
+            else:
+                valori.append(None)  # → null in JSON: linea senza quel mese
         rows.append([d.strftime('%Y-%m-%d'), *valori])
 
     payload = {
@@ -116,6 +131,10 @@ def main() -> int:
 
     print(f"\nOK → {OUTPUT_PATH}")
     print(f"  {len(rows)} righe · {rows[0][0]} → {rows[-1][0]}")
+    # Riepilogo copertura per linea (quante date non-null su totale)
+    for i, (_, nome, _) in enumerate(LINEE):
+        n = sum(1 for r in rows if r[i + 1] is not None)
+        print(f"    {nome:20s} {n}/{len(rows)} mesi valorizzati")
     return 0
 
 
