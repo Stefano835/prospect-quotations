@@ -2,7 +2,7 @@ name: Aggiorna quotazioni
 
 on:
   schedule:
-    - cron: '0 8 * * 1,2'
+    - cron: '0 8 * * *'   # giornaliero: appena esce il mese nuovo entra subito
   workflow_dispatch:
 
 permissions:
