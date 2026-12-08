@@ -8,6 +8,12 @@ on:
 permissions:
   contents: write
 
+# Evita che due run (es. schedule + avvio manuale) si accavallino e si
+# rifiutino il push a vicenda.
+concurrency:
+  group: aggiorna-quotazioni
+  cancel-in-progress: false
+
 jobs:
   update:
     runs-on: ubuntu-latest
@@ -37,5 +43,9 @@ jobs:
             echo "Nessuna nuova quotazione, niente da committare."
           else
             git commit -m "auto-update: $(date -u +'%Y-%m-%d %H:%M UTC')"
+            # Riallinea il ramo prima del push: se nel frattempo e' arrivato
+            # un altro commit (web edit o altro run), fa rebase ed evita il
+            # rifiuto "fetch first".
+            git pull --rebase origin main
             git push
           fi
